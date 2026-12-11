@@ -121,14 +121,17 @@
 <script src="./verses.js"></script>
 <script>
   const KAKAO_JS_KEY = "37bd296913a511501d716c6b9b4c01b4";
-  if (
-    typeof Kakao !== "undefined" &&
-    !Kakao.isInitialized() &&
-    KAKAO_JS_KEY &&
-    KAKAO_JS_KEY !== "37bd296913a511501d716c6b9b4c01b4"
-  ) {
-    Kakao.init(KAKAO_JS_KEY);
+  const DEFAULT_SHARE_URL = "https://devdachan.github.io/random-bible/";
+
+  function initKakaoSafely() {
+    if (typeof Kakao === "undefined") return false;
+    if (!Kakao.isInitialized() && KAKAO_JS_KEY) {
+      Kakao.init(KAKAO_JS_KEY);
+    }
+    return Kakao.isInitialized();
   }
+
+  initKakaoSafely();
 
   let currentVerse = null;
   let currentUserName = "";
@@ -263,20 +266,22 @@
       alert("먼저 말씀을 뽑아주세요.");
       return;
     }
-    if (typeof Kakao === "undefined" || !Kakao.isInitialized()) {
-      alert("카카오 SDK가 초기화되지 않았습니다. JavaScript 키와 도메인 설정을 확인해주세요.");
+
+    if (!initKakaoSafely()) {
+      alert("카카오 SDK 초기화에 실패했습니다. JavaScript 키와 도메인 등록을 확인해주세요.");
       return;
     }
 
     const shareUrl = window.location.href.startsWith("http")
-      ? window.location.origin
-      : "https://example.com";
+      ? window.location.href.split("#")[0].split("?")[0]
+      : DEFAULT_SHARE_URL;
 
     Kakao.Share.sendDefault({
       objectType: 'feed',
       content: {
         title: `${currentUserName} 성도님의 새해 말씀`,
         description: `${currentVerse.reference} - "${currentVerse.text}"`,
+        imageUrl: "https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/img/kakaotalk_sharing_btn_medium.png",
         link: {
           mobileWebUrl: shareUrl,
           webUrl: shareUrl,
