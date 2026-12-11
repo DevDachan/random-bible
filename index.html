@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>송구영신 말씀 뽑기</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" crossorigin="anonymous"></script>
+  <style>
+    body {
+      font-family: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      background-color: #f4f1ea;
+      color: #2c2a29;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+    .container {
+      max-width: 420px;
+      width: 100%;
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 30px 24px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+      text-align: center;
+    }
+    h1 {
+      font-family: "Nanum Myeongjo", "Batang", serif;
+      font-size: 1.6rem;
+      margin-bottom: 8px;
+      color: #4a3b2c;
+    }
+    p.subtitle {
+      font-size: 0.95rem;
+      color: #7a736c;
+      margin-bottom: 24px;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 14px;
+      border: 1px solid #dcd6cd;
+      border-radius: 12px;
+      font-size: 1rem;
+      margin-bottom: 16px;
+      box-sizing: border-box;
+      text-align: center;
+      font-family: inherit;
+    }
+    button {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1.05rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-bottom: 10px;
+      font-family: inherit;
+    }
+    .btn-primary {
+      background-color: #5c4938;
+      color: #fff;
+    }
+    .btn-primary:hover { background-color: #463729; }
+    .btn-primary:disabled { background-color: #b0a69d; cursor: not-allowed; }
+    .btn-kakao {
+      background-color: #FEE500;
+      color: #191919;
+      display: none;
+    }
+    .btn-download {
+      background-color: #ece8e1;
+      color: #333;
+      display: none;
+    }
+    #canvas-container {
+      margin: 20px 0;
+      display: none;
+    }
+    canvas {
+      width: 100%;
+      height: auto;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    .status {
+      font-size: 0.9rem;
+      color: #666;
+      margin-top: 8px;
+      min-height: 20px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>새해 내게 주시는 말씀</h1>
+  <p class="subtitle">이름을 입력하고 올해의 말씀을 뽑아보세요</p>
+
+  <input type="text" id="userName" placeholder="성도님 성함을 입력하세요 (예: 홍길동)" />
+  <button id="drawBtn" class="btn-primary" onclick="processDraw()">말씀 뽑기</button>
+
+  <div class="status" id="statusText"></div>
+
+  <div id="canvas-container">
+    <canvas id="verseCanvas" width="800" height="1000"></canvas>
+  </div>
+
+  <button id="kakaoBtn" class="btn-kakao" onclick="shareKakao()">카카오톡으로 링크 공유하기</button>
+  <button id="downloadBtn" class="btn-download" onclick="downloadImage()">내 폰에 이미지 저장하기</button>
+</div>
+
+<script src="./verses.js"></script>
+<script>
+  const KAKAO_JS_KEY = "37bd296913a511501d716c6b9b4c01b4";
+  if (
+    typeof Kakao !== "undefined" &&
+    !Kakao.isInitialized() &&
+    KAKAO_JS_KEY &&
+    KAKAO_JS_KEY !== "37bd296913a511501d716c6b9b4c01b4"
+  ) {
+    Kakao.init(KAKAO_JS_KEY);
+  }
+
+  let currentVerse = null;
+  let currentUserName = "";
+
+  // 캔버스에서 사용할 폰트들을 명시적으로 로드
+  async function ensureCanvasFontsReady() {
+    if (!document.fonts || !document.fonts.load) return;
+    await Promise.all([
+      document.fonts.load('bold 28px "Noto Sans KR"'),
+      document.fonts.load('700 40px "Nanum Myeongjo"'),
+      document.fonts.load('700 32px "Nanum Myeongjo"'),
+      document.fonts.load('24px "Noto Sans KR"')
+    ]);
+    await document.fonts.ready;
+  }
+
+  function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+    const words = text.split(' ');
+    let line = '';
+    const lines = [];
+
+    for (let n = 0; n < words.length; n++) {
+      const candidate = line ? `${line} ${words[n]}` : words[n];
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        line = candidate;
+      } else {
+        if (line) lines.push(line);
+        if (ctx.measureText(words[n]).width > maxWidth) {
+          let charLine = '';
+          for (const ch of words[n]) {
+            const testCharLine = charLine + ch;
+            if (ctx.measureText(testCharLine).width <= maxWidth) {
+              charLine = testCharLine;
+            } else {
+              lines.push(charLine);
+              charLine = ch;
+            }
+          }
+          line = charLine;
+        } else {
+          line = words[n];
+        }
+      }
+    }
+    if (line) lines.push(line);
+
+    const totalHeight = lines.length * lineHeight;
+    const startY = y - totalHeight / 2 + lineHeight / 2;
+
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], x, startY + i * lineHeight);
+    }
+  }
+
+  async function processDraw() {
+    if (typeof BIBLE_VERSES === "undefined" || !Array.isArray(BIBLE_VERSES) || BIBLE_VERSES.length === 0) {
+      alert("verses.js에서 BIBLE_VERSES 데이터를 불러오지 못했습니다.");
+      return;
+    }
+
+    const nameInput = document.getElementById('userName').value.trim();
+    if (!nameInput) {
+      alert("성함을 입력해주세요!");
+      return;
+    }
+
+    // NFC 정규화로 한글 자모 분리 방지
+    currentUserName = nameInput.normalize("NFC");
+
+    const drawBtn = document.getElementById('drawBtn');
+    const kakaoBtn = document.getElementById('kakaoBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const statusText = document.getElementById('statusText');
+
+    drawBtn.disabled = true;
+    kakaoBtn.style.display = 'none';
+    downloadBtn.style.display = 'none';
+    statusText.innerText = "폰트와 말씀 카드를 준비하고 있습니다...";
+
+    await ensureCanvasFontsReady();
+
+    const randomIndex = Math.floor(Math.random() * BIBLE_VERSES.length);
+    const picked = BIBLE_VERSES[randomIndex];
+    currentVerse = {
+      text: String(picked.text || "").normalize("NFC"),
+      reference: String(picked.reference || "").normalize("NFC")
+    };
+
+    const canvas = document.getElementById('verseCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grad.addColorStop(0, '#fdfbf7');
+    grad.addColorStop(1, '#ede4d3');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = '#c5b49b';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(40, 40, canvas.width - 80, canvas.height - 80);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = '#8c765a';
+    ctx.font = '700 28px "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+    ctx.fillText(`2027년 ${currentUserName} 성도님께 주시는 말씀`, canvas.width / 2, 160);
+
+    ctx.fillStyle = '#2c251d';
+    ctx.font = '700 40px "Nanum Myeongjo", "Batang", serif';
+    wrapText(ctx, `"${currentVerse.text}"`, canvas.width / 2, 490, 620, 64);
+
+    ctx.fillStyle = '#6e5a42';
+    ctx.font = '700 32px "Nanum Myeongjo", "Batang", serif';
+    ctx.fillText(`- ${currentVerse.reference} -`, canvas.width / 2, 820);
+
+    ctx.fillStyle = '#a39583';
+    ctx.font = '24px "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+    ctx.fillText('OO교회 송구영신예배', canvas.width / 2, 910);
+
+    document.getElementById('canvas-container').style.display = 'block';
+
+    statusText.innerText = "말씀 카드가 완성되었습니다!";
+    kakaoBtn.style.display = 'block';
+    downloadBtn.style.display = 'block';
+    drawBtn.innerText = "다시 뽑기";
+    drawBtn.disabled = false;
+  }
+
+  function shareKakao() {
+    if (!currentVerse) {
+      alert("먼저 말씀을 뽑아주세요.");
+      return;
+    }
+    if (typeof Kakao === "undefined" || !Kakao.isInitialized()) {
+      alert("카카오 SDK가 초기화되지 않았습니다. JavaScript 키와 도메인 설정을 확인해주세요.");
+      return;
+    }
+
+    const shareUrl = window.location.href.startsWith("http")
+      ? window.location.origin
+      : "https://example.com";
+
+    Kakao.Share.sendDefault({
+      objectType: 'feed',
+      content: {
+        title: `${currentUserName} 성도님의 새해 말씀`,
+        description: `${currentVerse.reference} - "${currentVerse.text}"`,
+        link: {
+          mobileWebUrl: shareUrl,
+          webUrl: shareUrl,
+        },
+      },
+      buttons: [
+        {
+          title: '나도 말씀 뽑기',
+          link: {
+            mobileWebUrl: shareUrl,
+            webUrl: shareUrl,
+          },
+        },
+      ],
+    });
+  }
+
+  function downloadImage() {
+    const canvas = document.getElementById('verseCanvas');
+    const link = document.createElement('a');
+    link.download = `${currentUserName || '말씀'}_말씀카드.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  }
+</script>
+
+</body>
+</html>
