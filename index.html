@@ -261,14 +261,47 @@
     drawBtn.disabled = false;
   }
 
-  function shareKakao() {
+  async function shareKakao() {
     if (!currentVerse) {
       alert("먼저 말씀을 뽑아주세요.");
       return;
     }
 
+    const canvas = document.getElementById("verseCanvas");
+    const fileName = `${currentUserName || "말씀"}_말씀카드.png`;
+
+    // 1. 캔버스 그림 자체를 파일(PNG)로 만들어 기기 공유 시트(카카오톡 선택 가능) 호출
+    if (canvas && canvas.toBlob && typeof navigator.share === "function") {
+      try {
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (blob) {
+          const imageFile = new File([blob], fileName, { type: "image/png" });
+          const canShareFile =
+            typeof navigator.canShare === "function"
+              ? navigator.canShare({ files: [imageFile] })
+              : true;
+
+          if (canShareFile) {
+            await navigator.share({
+              files: [imageFile],
+              title: `${currentUserName} 성도님의 새해 말씀 카드`,
+              text: `${currentVerse.reference} - "${currentVerse.text}"`,
+            });
+            return;
+          }
+        }
+      } catch (err) {
+        // 사용자가 공유 창을 닫은 경우면 그대로 종료
+        if (err && err.name === "AbortError") {
+          return;
+        }
+        console.warn("파일 공유 실패, 링크 공유로 대체합니다:", err);
+      }
+    }
+
+    // 2. 파일 공유 미지원 환경(일부 PC 브라우저/인앱 브라우저) 폴백: 카카오 링크 공유
     if (!initKakaoSafely()) {
-      alert("카카오 SDK 초기화에 실패했습니다. JavaScript 키와 도메인 등록을 확인해주세요.");
+      alert("이 브라우저에서는 이미지 직접 공유가 어렵습니다. '내 폰에 이미지 저장하기'로 저장 후 카카오톡에서 사진을 직접 보내주세요.");
       return;
     }
 
@@ -277,11 +310,10 @@
       : DEFAULT_SHARE_URL;
 
     Kakao.Share.sendDefault({
-      objectType: 'feed',
+      objectType: "feed",
       content: {
         title: `${currentUserName} 성도님의 새해 말씀`,
         description: `${currentVerse.reference} - "${currentVerse.text}"`,
-        imageUrl: "https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/img/kakaotalk_sharing_btn_medium.png",
         link: {
           mobileWebUrl: shareUrl,
           webUrl: shareUrl,
@@ -289,7 +321,7 @@
       },
       buttons: [
         {
-          title: '나도 말씀 뽑기',
+          title: "나도 말씀 뽑기",
           link: {
             mobileWebUrl: shareUrl,
             webUrl: shareUrl,
