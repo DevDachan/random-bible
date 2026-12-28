@@ -411,3 +411,66 @@ const BIBLE_VERSES = [
     reference: "요한삼서 1장 2절"
   }
 ];
+
+const BOOK_CODES = {
+  '창세기': 'gen',
+  '출애굽기': 'exo',
+  '민수기': 'num',
+  '신명기': 'deu',
+  '여호수아': 'jos',
+  '사무엘상': '1sa',
+  '사무엘하': '2sa',
+  '열왕기상': '1ki',
+  '역대상': '1ch',
+  '시편': 'psa',
+  '잠언': 'pro',
+  '이사야': 'isa',
+  '예레미야': 'jer',
+  '다니엘': 'dan',
+  '호세아': 'hos',
+  '요엘': 'joe',
+  '하박국': 'hab',
+  '스바냐': 'zep',
+  '스가랴': 'zec',
+  '말라기': 'mal',
+  '마태복음': 'mat',
+  '마가복음': 'mrk',
+  '누가복음': 'luk',
+  '요한복음': 'jhn',
+  '사도행전': 'act',
+  '로마서': 'rom',
+  '고린도전서': '1co',
+  '고린도후서': '2co',
+  '갈라디아서': 'gal',
+  '빌립보서': 'php',
+  '골로새서': 'col',
+  '데살로니가후서': '2th',
+  '히브리서': 'heb',
+  '야고보서': 'jas',
+  '요한일서': '1jn',
+  '요한삼서': '3jn'
+};
+
+function buildBibleReadUrl(reference) {
+  const fallback = 'https://www.bskorea.or.kr/bible/korbibReadpage.php';
+  if (!reference) return fallback;
+
+  const match = reference.trim().match(/^(.+?)\s+(\d+)[장편]\s+(\d+)(?:-\d+)?절$/);
+  if (!match) return fallback;
+
+  const [, bookName, chap, sec] = match;
+  const book = BOOK_CODES[bookName];
+  if (!book) return fallback;
+
+  const params = new URLSearchParams({
+    version: 'GAE',
+    book,
+    chap,
+    sec,
+    cVersion: '',
+    fontSize: '15px',
+    fontWeight: 'normal'
+  });
+
+  return `${fallback}?${params.toString()}`;
+}
